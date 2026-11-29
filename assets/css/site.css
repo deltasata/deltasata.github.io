@@ -153,6 +153,12 @@ h3 { font-size: 20px; font-weight: 600; letter-spacing: -.005em; }
   padding: 130px 0 76px;
 }
 .kicker { font: 500 13px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 26px; }
+.kicker__part { white-space: nowrap; }   /* a long role line breaks only at " · " (2026-11-29) */
+@media (max-width: 480px) {   /* phones: role on line 1, place on line 2 under it, no dot */
+  .kicker { font-size: 12px; letter-spacing: .08em; line-height: 1.6; }
+  .kicker__sep { display: none; }
+  .kicker__sep + .kicker__part { display: block; padding-left: 18px; }
+}
 .hero__name {
   font: 300 clamp(64px, 10.5vw, 148px)/.9 var(--display); letter-spacing: -.035em; font-variation-settings: "opsz" 144;
   margin: 0 0 26px;
