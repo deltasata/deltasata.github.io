@@ -80,7 +80,7 @@ button:hover{transform:translateY(-1px)} button:disabled{opacity:.45; cursor:def
 .seg button[aria-pressed=true]{background:var(--glass-2); color:var(--ink); box-shadow:inset 0 0 0 1px var(--line-2)}
 .seg button[aria-pressed=true].t{color:var(--teal); box-shadow:inset 0 0 0 1px rgba(62,230,200,.45)}
 .seg button[aria-pressed=true].c{color:var(--base); box-shadow:inset 0 0 0 1px rgba(217,138,118,.45)}
-@media (max-width:480px){.seg{width:100%}.seg button{padding:7px 6px; font-size:12px}}
+@media (max-width:480px){.seg{width:100%; border-radius:16px}.seg button{flex:1 1 auto; padding:7px 6px; font-size:12px; white-space:normal; text-wrap:balance; line-height:1.25; border-radius:13px}}
 
 /* stream title */
 .stitle{display:flex; align-items:baseline; flex-wrap:wrap; gap:4px 12px; margin:0 0 14px}
@@ -254,7 +254,7 @@ input[type=range]{width:100%; accent-color:var(--teal); height:22px; margin:0; d
 .tag.zero{color:var(--teal); border:1px solid rgba(62,230,200,.5)}
 .tag.lose{color:var(--base); border:1px solid rgba(217,138,118,.55)}
 .tag.eq{color:var(--muted); border:1px solid var(--line-2)}
-.bar{display:grid; grid-template-columns:58px minmax(0,1fr); align-items:center; gap:8px; height:19px}
+.bar{display:grid; grid-template-columns:80px minmax(0,1fr); align-items:center; gap:8px; height:19px}
 .bar .who{font:10.5px var(--mono); color:var(--muted)}
 .bar .trk{position:relative; height:100%}
 .bar .fill{position:absolute; left:0; top:4px; height:11px; border-radius:0 4px 4px 0; transition:width .5s var(--ease); min-width:2px}
@@ -262,7 +262,7 @@ input[type=range]{width:100%; accent-color:var(--teal); height:22px; margin:0; d
 .bar.o .fill{background:var(--teal)} .bar.b .fill{background:var(--base); opacity:.85}
 .bar .zero{position:absolute; left:0; top:4px; width:11px; height:11px; border-radius:50%; border:1.5px solid currentColor}
 .bar.o .zero{color:var(--teal)} .bar.b .zero{color:var(--base)}
-.fa-scale{display:grid; grid-template-columns:58px minmax(0,1fr); gap:8px; margin-top:2px}
+.fa-scale{display:grid; grid-template-columns:80px minmax(0,1fr); gap:8px; margin-top:2px}
 .fa-scale .s{position:relative; height:16px; border-top:1px solid var(--line)}
 .fa-scale .s span{position:absolute; top:3px; font:10px var(--mono); color:var(--muted); transform:translateX(-50%)}
 .fa-scale .s span:first-child{transform:none}
@@ -289,8 +289,12 @@ details[open] summary::before{content:"– "}
 .tbl{overflow-x:auto; margin:10px 0 4px}
 table{border-collapse:collapse; font:12px var(--mono); color:var(--ink-2); min-width:100%}
 th,td{padding:5px 8px; text-align:right; border-bottom:1px solid var(--line); white-space:nowrap}
-th:first-child,td:first-child{text-align:left}
+tr:first-child>th:first-child,td:first-child{text-align:left}
 th{color:var(--muted); font-weight:500}
+th.grp{text-align:center; color:var(--ink-2); border-bottom:1px solid var(--line-2); white-space:normal}
+.atN .nw{white-space:nowrap}
+@media (max-width:370px){.bar .val .alt{display:none}}
+@media (max-width:600px){caption{position:sticky; left:0; max-width:calc(100vw - 72px); white-space:normal}}
 caption{caption-side:top; text-align:left; font:600 13px var(--sans); color:var(--ink); padding:8px 0 4px}
 
 .foot{margin-top:28px; font:12.5px var(--mono); color:var(--muted); display:flex; flex-wrap:wrap; gap:6px 18px; justify-content:space-between}

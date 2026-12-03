@@ -31,6 +31,11 @@
     { k: 'A3', c: '#9af5e4', w: 1.4, o: 0.9, fam: 'factorized' },
     { k: 'A2', c: '#3ee6c8', w: 2.6, o: 1, fam: 'factorized' }
   ];
+  // display names (OASIS is the problem; never show model codes on the page)
+  const NAME = { A1: 'factorized · mean readout', A2: 'factorized · query readout', A3: 'factorized · latent readout',
+    B1: 'joint · global', B2w: 'joint · local window, wide', B2d: 'joint · local window, deep', B3: 'joint · pyramid', baseline: 'baseline' };
+  const SHORT = { A1: 'mean', A2: 'query', A3: 'latent', B1: 'global', B2w: 'window wide',
+    B2d: 'window deep', B3: 'pyramid', baseline: 'baseline' };   // AUC table, under 'factorized' / 'joint' group headers
   const PATCHES = [[4, 4], [5, 3], [3, 5], [4, 2], [6, 4], [2, 4], [4, 6], [5, 5]];   // schematic highlighted patch (col,row)
 
   // ---------- debug overlay (only with ?debug) ----------
@@ -249,7 +254,7 @@
       $('#rN').textContent = String(n);
       $('#play').disabled = false;
 
-      $('#live').innerHTML = '<span>After <b>' + n + '</b> image' + plural(n) + ', OASIS flags</span><b>' + fmtTPR(TPR4[k]) +
+      $('#live').innerHTML = '<span>After <b>' + n + '</b> image' + plural(n) + ', the transformer flags</span><b>' + fmtTPR(TPR4[k]) +
         '</b><span>of lensed SNe at 1-in-10,000 false alarms</span><span class="src">test-set average</span>';
 
       // grid view
@@ -284,7 +289,7 @@
       lastN = n;
 
       if (!S.playing) {
-        $('#status').textContent = 'Image ' + n + ' of 14, ' + b + '-band, day ' + t.toFixed(1) + '. After ' + n + ' images OASIS flags ' +
+        $('#status').textContent = 'Image ' + n + ' of 14, ' + b + '-band, day ' + t.toFixed(1) + '. After ' + n + ' images the transformer flags ' +
           fmtTPR(TPR4[k]) + ' of lensed supernovae at one false alarm per 10,000 (test-set average).';
       }
     }
@@ -422,7 +427,7 @@
         const trk = h('div', 'trk', bar);
         return { bar, fill: h('span', 'fill', trk), zero: h('span', 'zero', trk), val: h('span', 'val', trk) };
       };
-      return { pop, tag, o: mk('o', 'OASIS'), b: mk('b', 'baseline') };
+      return { pop, tag, o: mk('o', 'transformer'), b: mk('b', 'baseline') };
     });
     function setBar(B, v, who) {
       if (v > 0) {
@@ -430,7 +435,7 @@
         B.fill.style.width = (p * 100).toFixed(2) + '%';
         B.fill.style.display = '';
         B.zero.style.display = 'none';
-        B.val.textContent = fmtPct(v) + (v < 10 ? '  ≈ ' + oneIn(v) : '');
+        B.val.innerHTML = fmtPct(v) + (v < 10 ? '<span class="alt">  ≈ ' + oneIn(v) + '</span>' : '');
         if (p > 0.6) { B.val.style.left = 'calc(' + (p * 100).toFixed(2) + '% - 6px)'; B.val.style.transform = 'translateX(-100%)'; B.val.style.color = '#05070f'; }
         else { B.val.style.left = 'calc(' + (p * 100).toFixed(2) + '% + 6px)'; B.val.style.transform = 'none'; B.val.style.color = ''; }
         B.bar.title = who + ': ' + fmtPct(v) + ' of these look-alikes flagged (' + oneIn(v) + ')';
@@ -446,14 +451,14 @@
       $('#faN').textContent = String(n);
       faRows.forEach((R) => {
         const a = fa(R.pop, 'A2', n), b = fa(R.pop, 'baseline', n);
-        setBar(R.o, a, 'OASIS'); setBar(R.b, b, 'Baseline');
+        setBar(R.o, a, 'Transformer'); setBar(R.b, b, 'Baseline');
         let cls = 'eq', txt = 'both zero';
         if (a > 0 && b > 0) {
           const r = b / a;
           if (r >= 1.15) { cls = 'win'; txt = fmtR(r) + '× fewer'; }
           else if (r <= 1 / 1.15) { cls = 'lose'; txt = 'baseline lower'; }
           else { cls = 'eq'; txt = 'about equal'; }
-        } else if (a === 0 && b > 0) { cls = 'zero'; txt = 'OASIS: zero'; }
+        } else if (a === 0 && b > 0) { cls = 'zero'; txt = 'transformer: zero'; }
         else if (a > 0 && b === 0) { cls = 'lose'; txt = 'baseline: zero'; }
         R.tag.className = 'tag ' + cls; R.tag.textContent = txt;
       });
@@ -467,7 +472,7 @@
       const interp = (k, v) => { const lo = clamp(Math.floor(v), 1, NT), hi = clamp(Math.ceil(v), 1, NT); return aucAt(k, lo) + (aucAt(k, hi) - aucAt(k, lo)) * (v - lo); };
       const c = chart(box, H, (svg, W, tip) => {
         svg.setAttribute('role', 'img');
-        svg.setAttribute('aria-label', 'Line chart of AUC versus images seen for seven OASIS architectures and the ConvLSTM+LSTM baseline. From the second image on the factorized designs are highest; the baseline is lowest for the first images.');
+        svg.setAttribute('aria-label', 'Line chart of AUC versus images seen for seven transformer architectures and the ConvLSTM+LSTM baseline. From the second image on the factorized designs are highest; the baseline is lowest for the first images.');
         const x = (n) => L + (n - 1) / (NT - 1) * (W - L - R);
         const y = (v) => T + (1 - (v - Y0) / (Y1 - Y0)) * (H - T - B);
         [0.8, 0.85, 0.9, 0.95, 1].forEach((v) => {
@@ -492,7 +497,7 @@
           const n = clamp(Math.round((e.clientX - r.left - L) / (W - L - R) * (NT - 1)) + 1, 1, NT);
           const rows = SERIES.map((S2) => ({ S2, v: aucAt(S2.k, n) })).sort((p, q) => q.v - p.v);
           tip.innerHTML = '<div class="tt">AUC after ' + n + ' image' + plural(n) + '</div>' + rows.map((o) =>
-            '<div class="r' + (o.S2.k === 'A2' ? ' hl' : '') + '"><span><i style="background:' + o.S2.c + '"></i>' + (o.S2.k === 'baseline' ? 'baseline' : o.S2.k + ' · ' + o.S2.fam) + '</span><span>' + o.v.toFixed(4) + '</span></div>').join('');
+            '<div class="r' + (o.S2.k === 'A2' ? ' hl' : '') + '"><span><i style="background:' + o.S2.c + '"></i>' + NAME[o.S2.k] + '</span><span>' + o.v.toFixed(4) + '</span></div>').join('');
           tipAt(tip, box, x(n), 0);
         });
         hit.addEventListener('pointerleave', () => tip.classList.remove('on'));
@@ -508,24 +513,27 @@
           if (cur == null) { cur = n; c.get().place(n); }
           else animate('auc', cur, n, (v) => { cur = v; c.get().place(v); }, 500);
           const joint = ['B1', 'B2w', 'B2d', 'B3'].map((k) => [k, aucAt(k, n)]).sort((p, q) => q[1] - p[1])[0];
-          $('#aucAt').innerHTML = 'after ' + n + ' image' + plural(n) + ': A2 <b class="t">' + aucAt('A2', n).toFixed(4) + '</b> · best joint <b>' +
-            joint[1].toFixed(4) + '</b> (' + joint[0] + ') · baseline <b>' + aucAt('baseline', n).toFixed(4) + '</b>';
+          $('#aucAt').innerHTML = 'after ' + n + ' image' + plural(n) + ': <span class="nw">factorized (query readout) <b class="t">' + aucAt('A2', n).toFixed(4) + '</b></span>&nbsp;· <span class="nw">best joint (' +
+            NAME[joint[0]].replace('joint · ', '') + ') <b>' + joint[1].toFixed(4) + '</b></span>&nbsp;· <span class="nw">baseline <b>' + aucAt('baseline', n).toFixed(4) + '</b></span>';
         }
       };
     })();
 
     // ---------- data tables (the numbers behind the charts) ----------
     (function tables() {
-      let html = '<table><caption>Lensed SNe flagged by OASIS (A2) at a fixed false-alarm rate</caption><tr><th>images seen</th><th>at 1 in 10,000</th><th>at 1 in 1,000</th></tr>';
+      let html = '<table><caption>Lensed SNe flagged by the transformer at a fixed false-alarm rate</caption><tr><th>images seen</th><th>at 1 in 10,000</th><th>at 1 in 1,000</th></tr>';
       for (let n = 1; n <= NT; n++) html += '<tr><td>' + n + '</td><td>' + fmtTPR(TPR4[n - 1]) + '</td><td>' + fmtTPR(TPR3[n - 1]) + '</td></tr>';
       html += '</table>';
-      html += '<table><caption>False alarms (% of each look-alike population) at 80% detection; "none" = no false positive left in the test set</caption><tr><th>images seen</th>' +
-        POPS.map((p) => '<th>' + p + '<br>OASIS</th><th>' + p + '<br>baseline</th>').join('') + '</tr>';
+      html += '<table><caption>False alarms (% of each look-alike population) at 80% detection; transf. = transformer; "none" = no false positive left in the test set</caption>' +
+        '<tr><th rowspan="2">images seen</th>' + POPS.map((p) => '<th class="grp" colspan="2">' + p + '</th>').join('') + '</tr>' +
+        '<tr>' + POPS.map(() => '<th>transf.</th><th>baseline</th>').join('') + '</tr>';
       const cell = (v) => (v > 0 ? fmtPct(v) : 'none');
       for (let n = 1; n <= NT; n++) html += '<tr><td>' + n + '</td>' + POPS.map((p) => '<td>' + cell(fa(p, 'A2', n)) + '</td><td>' + cell(fa(p, 'baseline', n)) + '</td>').join('') + '</tr>';
       html += '</table>';
       const ks = ['A1', 'A2', 'A3', 'B1', 'B2w', 'B2d', 'B3', 'baseline'];
-      html += '<table><caption>AUC vs images seen (A = factorized, B = joint attention)</caption><tr><th>images seen</th>' + ks.map((k) => '<th>' + k + '</th>').join('') + '</tr>';
+      html += '<table><caption>AUC vs images seen, per transformer design</caption>' +
+        '<tr><th rowspan="2">images seen</th><th class="grp" colspan="3">factorized</th><th class="grp" colspan="4">joint</th><th rowspan="2">baseline</th></tr>' +
+        '<tr>' + ks.filter((k) => k !== 'baseline').map((k) => '<th>' + SHORT[k] + '</th>').join('') + '</tr>';
       for (let n = 1; n <= NT; n++) html += '<tr><td>' + n + '</td>' + ks.map((k) => '<td>' + aucAt(k, n).toFixed(4) + '</td>').join('') + '</tr>';
       html += '</table>';
       $('#tables').innerHTML = html;
@@ -639,11 +647,11 @@
       v.textContent = (ok ? 'Correct: ' : 'Not this time: ') + 'it was ' + what;
       let p = 'You decided after <b>' + n + '</b> image' + plural(n) + '. ';
       if (truth) {
-        p += 'At that point, OASIS flags <b>' + fmtTPR(TPR4[n - 1]) + '</b> of all lensed SNe at 1-in-10,000 false alarms';
+        p += 'At that point, the transformer flags <b>' + fmtTPR(TPR4[n - 1]) + '</b> of all lensed SNe at 1-in-10,000 false alarms';
       } else {
         const vals = POPS.map((pp) => fa(pp, 'A2', n)), lo = Math.min(...vals), hi = Math.max(...vals);
         const f = (x) => (x > 0 ? fmtPct(x) : 'none');
-        p += 'At that point, OASIS tuned to catch 80% of lensed SNe wrongly flags ' + (lo === hi ? '<b>' + f(lo) + '</b>' : 'between <b>' + f(lo) + '</b> and <b>' + f(hi) + '</b>') + ' of look-alikes, depending on the population';
+        p += 'At that point, the transformer, tuned to catch 80% of lensed SNe, wrongly flags ' + (lo === hi ? '<b>' + f(lo) + '</b>' : 'between <b>' + f(lo) + '</b> and <b>' + f(hi) + '</b>') + ' of look-alikes, depending on the population';
       }
       p += ' (test-set statistics; no per-stream score is shown here).';
       $('#rvP').innerHTML = p;

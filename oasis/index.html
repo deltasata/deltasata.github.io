@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>OASIS Explorer</title>
-<meta name="description" content="Interactive demo: watch an irregular, multi-band image stream arrive one frame at a time, see what a grid model pads versus what the OASIS transformer attends to, and how early it flags a rare event. Test-set results from arXiv:2610.17168.">
+<meta name="description" content="Interactive demo: watch an irregular, multi-band image stream arrive one frame at a time, see what a grid model pads versus what a transformer attends to, and how early it flags a rare event. Test-set results from arXiv:2610.17168.">
 <meta name="author" content="Satadru Bag">
 <meta name="theme-color" content="#05070f">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Satadru Bag">
 <meta property="og:title" content="OASIS explorer: rare-event detection in a live image stream">
-<meta property="og:description" content="Watch an irregular stream of single-band images arrive, see what a grid model pads and what the OASIS transformer attends to, and how early it flags a lensed supernova.">
+<meta property="og:description" content="Watch an irregular stream of single-band images arrive, see what a grid model pads and what a transformer attends to, and how early it flags a lensed supernova.">
 <meta property="og:url" content="https://deltasata.github.io/oasis/">
 <meta property="og:image" content="https://deltasata.github.io/oasis/oasis-og.png">
 <meta property="og:image:width" content="1200">
@@ -29,12 +29,12 @@
   <a class="back" href="../">← deltasata.github.io</a>
   <div class="kicker">Interactive · rare-event detection in a live image stream</div>
   <h1>Catch the <em>rare event</em>, one image at a time.</h1>
-  <p class="lede">A telescope revisits the same patch of sky at <b>irregular times</b>, and each visit returns <b>one image in one of four colour filters</b>. Very rarely the stream contains a gravitationally lensed supernova; far more often, a look-alike. <b>OASIS</b> is a transformer that updates its verdict <b>after every new image</b>, using only the images that have actually arrived: no fixed grid, no zero-padding, no peeking at the future.</p>
+  <p class="lede">A telescope revisits the same patch of sky at <b>irregular times</b>, and each visit returns <b>one image in one of four colour filters</b>. Very rarely the stream contains a gravitationally lensed supernova; far more often, a look-alike. This is the <b>OASIS</b> problem: On-the-fly ASynchronous Image Stream classification. Our transformer updates its verdict <b>after every new image</b>, using only the images that have actually arrived: no fixed grid, no zero-padding, no peeking at the future.</p>
 
   <div class="stats" role="list">
     <div class="stat hl" role="listitem"><b>82%</b><span>of lensed SNe flagged after 7 images, at 1 false alarm per 10,000</span></div>
     <div class="stat" role="listitem"><b>30%</b><span>lower loss than the recurrent baseline</span></div>
-    <div class="stat" role="listitem"><b>75%</b><span>of a fixed band × time grid is zero-padding that OASIS never needs</span></div>
+    <div class="stat" role="listitem"><b>75%</b><span>of a fixed band × time grid is zero-padding that the transformer never needs</span></div>
     <div class="stat" role="listitem"><b>7</b><span>transformer architectures, each trained ~10 times</span></div>
   </div>
 
@@ -113,7 +113,7 @@
           <h2 id="h-views"><span class="step">02</span>What the model gets to work with</h2>
           <div class="seg" role="group" aria-label="Choose a view">
             <button id="vGrid" class="c" aria-pressed="true">How a grid model sees it</button>
-            <button id="vOasis" class="t" aria-pressed="false">How OASIS sees it</button>
+            <button id="vOasis" class="t" aria-pressed="false">How the transformer sees it</button>
           </div>
         </div>
 
@@ -151,9 +151,9 @@
         <h2 id="h-res"><span class="step">03</span>Live results · after <span id="resN">1</span> image<span id="resS"></span></h2>
         <p class="sub">Test-set statistics over ~88,000 simulated streams, synced to the player. Not a score for the stream being played.</p>
         <div class="res-inner"><div>
-        <div class="big"><b id="bigNum">0.4%</b><span>of lensed SNe flagged by OASIS, with only <strong>1 false alarm per 10,000</strong> look-alikes</span></div>
+        <div class="big"><b id="bigNum">0.4%</b><span>of lensed SNe flagged by the transformer, with only <strong>1 false alarm per 10,000</strong> look-alikes</span></div>
         <div class="chart" id="ewChart"></div>
-        <div class="legend"><span><i style="background:var(--teal)"></i>OASIS (A2), early-warning rate</span><span style="color:var(--muted)">click a point to jump</span></div>
+        <div class="legend"><span><i style="background:var(--teal)"></i>transformer, early-warning rate</span><span style="color:var(--muted)">click a point to jump</span></div>
         </div>
 
         <div class="divider"></div>
@@ -162,17 +162,17 @@
         <p class="sub">Share of each look-alike population wrongly flagged after <b id="faN">1</b> image(s). Log scale; lower is better.</p>
         <div class="fa" id="fa"></div>
         <div class="fa-scale" aria-hidden="true"><span></span><div class="s"><span style="left:0"></span><span style="left:20%">0.01%</span><span style="left:40%">0.1%</span><span style="left:60%">1%</span><span style="left:80%">10%</span><span style="left:100%">100%</span></div></div>
-        <div class="legend"><span><i class="sq" style="background:var(--teal)"></i>OASIS (A2)</span><span><i class="sq" style="background:var(--base)"></i>ConvLSTM+LSTM baseline</span><span><i class="sq" style="background:none;border:1.5px solid var(--muted);border-radius:50%"></i>none in test set</span></div>
+        <div class="legend"><span><i class="sq" style="background:var(--teal)"></i>transformer</span><span><i class="sq" style="background:var(--base)"></i>ConvLSTM+LSTM baseline</span><span><i class="sq" style="background:none;border:1.5px solid var(--muted);border-radius:50%"></i>none in test set</span></div>
         </div></div>
       </section>
 
       <section class="card a-auc" aria-labelledby="h-auc">
-        <h2 id="h-auc">Seven OASIS designs vs the baseline</h2>
-        <p class="sub">Ranking quality (AUC, 1.0 = perfect) vs images seen. From the second image on, <b>factorized</b> attention (space, then time) matches or beats every <b>joint</b> space-time design; all except flat joint B1 stay above the baseline throughout.</p>
+        <h2 id="h-auc">Seven transformer designs vs the baseline</h2>
+        <p class="sub">Ranking quality (AUC, 1.0 = perfect) vs images seen. From the second image on, <b>factorized</b> attention (space, then time) matches or beats every <b>joint</b> space-time design; all except the flat (global) joint design stay above the baseline throughout.</p>
         <div class="chart" id="aucChart"></div>
         <div class="legend">
-          <span><i style="background:var(--teal); height:3px"></i>factorized A1–A3</span>
-          <span><i style="background:var(--violet); opacity:.7"></i>joint B1–B3</span>
+          <span><i style="background:var(--teal); height:3px"></i>factorized (3 designs)</span>
+          <span><i style="background:var(--violet); opacity:.7"></i>joint (4 designs)</span>
           <span><i class="dash"></i>baseline</span>
         </div>
         <div class="atN" id="aucAt"></div>
@@ -187,11 +187,11 @@
   </section>
 
   <details>
-    <summary>How OASIS works, in five lines</summary>
+    <summary>How the transformer works, in five lines</summary>
     <div class="how">
       <p><b>Tokens.</b> Each image is cut into a 9 × 9 grid of patches; every patch becomes a token tagged with its filter and its exact arrival time.</p>
       <p><b>Space, then time.</b> Attention first mixes the 81 patches within an image, then lets each patch position look at the same position in earlier images. A causal mask forbids looking ahead.</p>
-      <p><b>Readout.</b> In the best design (A2), one learned query per time step reads the tokens visible so far and outputs the probability of a lensed SN.</p>
+      <p><b>Readout.</b> In the design shown on this page, one learned query per time step reads the tokens visible so far and outputs the probability of a lensed SN.</p>
       <p><b>Training.</b> The loss is applied after every image, so every partial stream is a valid prediction point. All seven designs share one recipe; only the architecture changes.</p>
       <p><b>Evaluation.</b> All numbers on this page are held-out test-set statistics from the paper; the streams shown are real simulated test examples, but no per-stream score is shown.</p>
       <div class="tbl" id="tables"></div>
