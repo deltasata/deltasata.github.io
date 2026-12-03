@@ -248,7 +248,7 @@
       }
       $('#scoreBox').classList.toggle('hid', scoreHidden());
       $('#scHide').hidden = !scoreHidden();
-      if (scReady) sc.update(S.n);
+      if (scReady) { sc.update(S.n); updBoard(); }
     }
 
     // ---------- the frame stage ----------
@@ -311,6 +311,7 @@
       animate('big', lastN == null ? null : TPR4[lastN - 1], TPR4[k], (v) => { $('#bigNum').textContent = fmtTPR(v); }, 500);
       ew.update(n);
       sc.update(n);
+      updBoard();
       updateFA(n);
       aucC.update(n);
       lastN = n;
@@ -452,7 +453,7 @@
       return out;
     }
     const runTxt = (rs) => rs.map((r) => (r[0] === r[1] ? String(r[0]) : r[0] + '–' + r[1])).join(', ');
-    const imgs = (rs) => (rs.length === 1 && rs[0][0] === rs[0][1] ? 'image ' : 'images ') + runTxt(rs);
+    const imgs = (rs) => '<span class="opt">' + (rs.length === 1 && rs[0][0] === rs[0][1] ? 'image ' : 'images ') + '</span>' + runTxt(rs);
     const sc = (() => {
       const LT = 18, GAP = 10, L = 66, R = 12, T = 2, B = 38, YMIN = -7.5, YMAX = 7.5, PX = 14, PY = 11;
       const laneH = (W) => (W >= 700 ? 132 : 108);
@@ -466,8 +467,8 @@
         box.style.setProperty('--lane-mid', (top(0) + LANE / 2) + 'px');
         MODELS.forEach((m, j) => {
           svgEl('text', { x: L, y: top(j) - 5, class: 'lane', fill: m.c }, svg).textContent = m.lab;
-          [-6, -4, -2, 0, 2, 4, 6].forEach((v) => svgEl('line', { class: 'gridl', x1: L, x2: W - R, y1: yy(j, v), y2: yy(j, v), 'stroke-opacity': v % 4 === 0 ? 1 : 0.45 }, svg));
-          [-4, 0, 4].forEach((v) => { svgEl('text', { x: L - 6, y: yy(j, v) + 3.5, 'text-anchor': 'end' }, svg).textContent = TICK_LAB[v]; });
+          [YMIN, 0, YMAX].forEach((v) => svgEl('line', { class: 'gridl', x1: L, x2: W - R, y1: yy(j, v), y2: yy(j, v) }, svg));
+          [[YMIN, '0%'], [0, '50%'], [YMAX, '100%']].forEach(([v, t]) => { svgEl('text', { x: L - 6, y: yy(j, v) + 3.5, 'text-anchor': 'end' }, svg).textContent = t; });
           const st = [];
           m.flag.forEach((f, i) => { const n = i + 1; st.push([n === 1 ? L : x(n) - half, yy(j, f)], [n === NT ? W - R : x(n) + half, yy(j, f)]); });
           svgEl('path', { d: 'M' + L + ',' + top(j) + pathD(st).replace(/^M/, 'L') + 'L' + (W - R) + ',' + top(j) + 'Z', fill: m.c, 'fill-opacity': 0.07 }, svg);
@@ -479,7 +480,7 @@
         const g = svgEl('g', {}, svg);
         const hov = svgEl('line', { y1: top(0), y2: top(1) + LANE, stroke: '#eef1f8', 'stroke-opacity': 0.5, opacity: 0 }, svg);
         const hit = svgEl('rect', { x: L - 12, y: 0, width: W - L - R + 24, height: H - B + 6, fill: 'transparent', style: 'cursor:pointer' }, svg);
-        const nAt = (e) => { const r = svg.getBoundingClientRect(); return clamp(Math.round((e.clientX - r.left - L) / (W - L - R) * (NT - 1)) + 1, 1, NT); };
+        const nAt = (e) => { const r = svg.getBoundingClientRect(); return clamp(Math.round((e.clientX - r.left - L - PX) / (W - L - R - PX) * (NT - 1)) + 1, 1, NT); };
         hit.addEventListener('pointermove', (e) => {
           const n = nAt(e);
           hov.setAttribute('x1', x(n)); hov.setAttribute('x2', x(n)); hov.setAttribute('opacity', 1);
@@ -520,9 +521,9 @@
           if (n > S.n) { num.textContent = '–'; vd.className = 'sc-v'; vd.textContent = 'not seen yet'; return; }
           num.textContent = fmtScore(s[m.sk][k]);
           const rs = runsM(s, m, n), cur = s[m.fk][k] ? rs[rs.length - 1][0] : 0, la = !isRare(s);
-          if (cur) { vd.className = 'sc-v ' + (la ? 'fa' : 'on'); vd.textContent = (la ? '✕ false alarm' : 'flagged') + (cur < n ? ' since image ' + cur : ''); }
-          else if (onLineM(s, m, k)) { vd.className = 'sc-v edge'; vd.textContent = 'on its flag line · not flagged'; }
-          else if (rs.length) { vd.className = 'sc-v'; vd.textContent = (la ? 'false alarm at ' : 'flagged at ') + imgs(rs) + ', now below'; }
+          if (cur) { vd.className = 'sc-v ' + (la ? 'fal' : 'on'); vd.innerHTML = (la ? '× false alarm' : 'flagged') + (cur < n ? ' since <span class="opt">image </span>' + cur : ''); }
+          else if (onLineM(s, m, k)) { vd.className = 'sc-v edge'; vd.innerHTML = 'on its flag line<span class="opt"> · not flagged</span>'; }
+          else if (rs.length) { vd.className = 'sc-v'; vd.innerHTML = (la ? 'false alarm at ' : 'flagged at ') + imgs(rs) + ', now below'; }
           else { vd.className = 'sc-v'; vd.textContent = 'below its flag line'; }
         });
       }
@@ -531,6 +532,25 @@
       };
     })();
     scReady = true;
+
+    // ---------- live scoreboard: both scores after the current image, large ----------
+    let boardKey = '';
+    function updBoard() {
+      const s = SYS[S.i], k = S.n - 1, hid = scoreHidden(), key = S.i + ':' + S.n + ':' + hid, fresh = key !== boardKey;
+      boardKey = key;
+      $('#board').classList.toggle('hid', hid);
+      MODELS.forEach((m, j) => {
+        const num = $(j ? '#bdB' : '#bdT'), st = $(j ? '#bdBs' : '#bdTs');
+        num.classList.remove('pop');
+        if (hid) { num.textContent = '?'; st.className = 'st'; st.textContent = 'hidden'; return; }
+        const tx = fmtScore(s[m.sk][k]);
+        num.innerHTML = /^[<>] /.test(tx) ? '<small>' + tx[0].replace('<', '&lt;').replace('>', '&gt;') + '</small>' + tx.slice(2) : tx;
+        const fl = s[m.fk][k], la = !isRare(s);
+        st.className = 'st' + (fl ? (la ? ' fal' : ' on') : '');
+        st.textContent = fl ? (la ? '× false alarm' : 'flagged') : 'not flagged';
+        if (fresh && !REDUCED && !S.guess) { void num.offsetWidth; num.classList.add('pop'); }
+      });
+    }
 
     // ---------- false alarms at 80% detection ----------
     const faBox = $('#fa');

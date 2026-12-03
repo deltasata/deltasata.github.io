@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://deltasata.github.io/oasis/oasis-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The OASIS explorer: a simulated lensed-supernova image stream arriving one single-band image at a time, with a live early-warning curve.">
+<meta property="og:image:alt" content="The OASIS explorer: a simulated lensed-supernova image stream arriving one single-band image at a time, with the transformer and baseline scores after each image and a live early-warning curve.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://deltasata.github.io/oasis/oasis-og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -45,7 +45,7 @@
       <section class="card a-player" aria-labelledby="h-stream">
         <div class="head">
           <h2 id="h-stream"><span class="step">01</span>Play a stream</h2>
-          <button id="guessBtn" class="ghost guess-toggle" aria-pressed="false" title="Hide the identity and guess"><svg viewBox="0 0 16 16" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/></svg>Guess mode</button>
+          <button id="guessBtn" class="guess-toggle" aria-pressed="false" title="Hide the stream's identity and its scores, then guess: lensed SN or look-alike?"><svg viewBox="0 0 16 16" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/></svg>Try guess mode</button>
         </div>
         <div id="chips" class="chips" role="radiogroup" aria-label="Choose a stream" style="margin-bottom:16px"></div>
         <div class="stitle" aria-live="polite"><span id="sName" class="nm"></span><span id="sKind" class="kd"></span></div>
@@ -72,6 +72,11 @@
               </div>
             </div>
             <div class="axis-lab">days since first detection</div>
+          </div>
+          <div class="board" id="board" aria-hidden="true">
+            <div class="bd t"><span class="who"><i></i>Transformer</span><b id="bdT">–</b><span class="st" id="bdTs"></span></div>
+            <span class="vs">vs</span>
+            <div class="bd b"><span class="who"><i></i>Baseline</span><b id="bdB">–</b><span class="st" id="bdBs"></span></div>
           </div>
         </div>
 
