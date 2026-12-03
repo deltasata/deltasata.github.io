@@ -1,6 +1,8 @@
 /* OASIS explorer. Vanilla JS, no dependencies.
    All numbers come from data/*.json (test-set statistics from arXiv:2610.17168).
-   There are NO per-stream model scores anywhere on this page, by design. */
+   Per-stream scores (data/systems.json): score_log10odds = the transformer run whose curves this page shows,
+   base_log10odds = the ConvLSTM+LSTM baseline run shown; saved test-set outputs. data/flag_line.json = each
+   model's score at 1 false alarm per 10,000. data/fpr_at_tpr80.json is computed exactly from the same runs. */
 (() => {
   'use strict';
 
@@ -13,7 +15,13 @@
   const STEP_MS = 1300;
   const NAMES = {
     quad: 'Lensed SN · quad', double: 'Lensed SN · double',
-    lookalike_a: 'Look-alike A', lookalike_b: 'Look-alike B', lookalike_c: 'Look-alike C'
+    lookalike_a: 'Look-alike · red-galaxy SN', lookalike_b: 'Look-alike · lens-galaxy SN', lookalike_c: 'Look-alike · variable source'
+  };
+  const KIND_LA = {
+    'HSC variables': 'a real variable source (HSC survey)',
+    'SN in lens galaxies': 'an unlensed SN in a lens galaxy',
+    'SN in LRGs': 'an unlensed SN in a red galaxy (LRG)',
+    'SN in spirals': 'an unlensed SN in a spiral galaxy'
   };
   const POP_LABEL = {
     'HSC variables': 'Real variable sources (HSC survey)',
@@ -81,6 +89,16 @@
   }
   const fmtR = (r) => (r < 10 ? r.toFixed(1) : String(Math.round(r)));
   const plural = (n) => (n === 1 ? '' : 's');
+  // score given as log10 odds; shown as a percentage with enough digits to tell it from 0% or 100%
+  function fmtScore(lo) {
+    if (lo >= 6) return '> 99.9999%';
+    if (lo <= -6) return '< 0.0001%';
+    const p = 100 / (1 + Math.pow(10, -lo));
+    if (p >= 99) return p.toFixed(clamp(Math.ceil(-Math.log10(100 - p)) + 1, 1, 4)) + '%';
+    if (p < 1) return p.toFixed(clamp(Math.ceil(-Math.log10(p)) + 1, 1, 4)) + '%';
+    return p.toFixed(0) + '%';
+  }
+  const TICK_LAB = { '-6': '0.0001%', '-4': '0.01%', '-2': '1%', 0: '50%', 2: '99%', 4: '99.99%', 6: '99.9999%' };
   function shuffle(a) {
     for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
     return a;
@@ -105,8 +123,8 @@
     return JSON.parse(t.replace(/\bNaN\b/g, 'null').replace(/-?\bInfinity\b/g, 'null'));   // python json writes NaN
   }
 
-  Promise.all(['data/systems.json', 'data/a2_roc.json', 'data/fpr_at_tpr80.json', 'data/auc_vs_nobs.json'].map(getJSON))
-    .then(([sys, roc, fpr, auc]) => init(sys, roc, fpr, auc))
+  Promise.all(['data/systems.json', 'data/a2_roc.json', 'data/fpr_at_tpr80.json', 'data/auc_vs_nobs.json', 'data/flag_line.json'].map(getJSON))
+    .then(([sys, roc, fpr, auc, flag]) => init(sys, roc, fpr, auc, flag.log10odds, flag.base_log10odds))
     .catch((err) => {
       const e = $('#loaderr');
       e.hidden = false;
@@ -115,7 +133,7 @@
     });
 
   // =====================================================================
-  function init(SYS, ROC, FPR, AUC) {
+  function init(SYS, ROC, FPR, AUC, FLAG, BFLAG) {
     const TPR4 = [], TPR3 = [];
     for (let n = 1; n <= NT; n++) { TPR4.push(ROC[String(n)]['tpr_1e-4']); TPR3.push(ROC[String(n)]['tpr_1e-3']); }
     const POPS = Object.keys(FPR);
@@ -126,12 +144,16 @@
     }
     const aucAt = (k, n) => AUC[k].auc[AUC[k].N.findIndex((x) => Math.round(x) === n)];
     const isRare = (s) => /^lensed/i.test(s.kind);
+    const onLine = (s, k) => !s.flagged[k] && Math.abs(s.score_log10odds[k] - FLAG[k]) < 0.005;
+    const firstFlag = (s) => s.flagged.indexOf(true) + 1;          // 0 = never flagged
+    const scoreHidden = () => S.guess && !S.guessed;
     const frameURL = (s, k) => 'data/systems/' + s.name + '/epoch_' + String(k).padStart(2, '0') + '.png';
 
     // preload frames: current stream first, then the rest
     const cache = {};
     function preload(s) { if (cache[s.name]) return; cache[s.name] = s.t_days.map((_, k) => { const im = new Image(); im.src = frameURL(s, k); return im; }); }
 
+    let scReady = false;
     const S = { i: 0, n: 1, playing: false, view: 'grid', guess: false, deck: [], guessed: false, right: 0, total: 0, mystery: 0 };
     const startName = qs.get('s');
     if (startName) { const j = SYS.findIndex((s) => s.name === startName); if (j >= 0) S.i = j; }
@@ -221,8 +243,12 @@
       } else {
         nm.textContent = NAMES[s.name] || s.name;
         nm.className = 'nm' + (isRare(s) ? ' rare' : '');
-        kd.textContent = isRare(s) ? 'the rare event: a ' + s.kind.replace(/^lensed SN, /, 'supernova lensed into ') : 'not a lensed SN (a negative)';
+        kd.textContent = isRare(s) ? 'the rare event: a ' + s.kind.replace(/^lensed SN, /, 'supernova lensed into ') :
+          'not a lensed SN: ' + (KIND_LA[s.population] || 'a negative');
       }
+      $('#scoreBox').classList.toggle('hid', scoreHidden());
+      $('#scHide').hidden = !scoreHidden();
+      if (scReady) sc.update(S.n);
     }
 
     // ---------- the frame stage ----------
@@ -284,6 +310,7 @@
       $('#resS').textContent = plural(n);
       animate('big', lastN == null ? null : TPR4[lastN - 1], TPR4[k], (v) => { $('#bigNum').textContent = fmtTPR(v); }, 500);
       ew.update(n);
+      sc.update(n);
       updateFA(n);
       aucC.update(n);
       lastN = n;
@@ -333,7 +360,8 @@
         if (W === lastW && svg) return;
         lastW = W;
         if (svg) svg.remove();
-        svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + H, width: W, height: H }, null);
+        const HH = typeof H === 'function' ? H(W) : H;
+        svg = svgEl('svg', { viewBox: '0 0 ' + W + ' ' + HH, width: W, height: HH }, null);
         box.insertBefore(svg, tip);
         api = draw(svg, W, tip) || {};
         if (api.redraw) api.redraw();
@@ -411,6 +439,98 @@
         }
       };
     })();
+
+    // ---------- chart: both models' scores for the stream being played (two lanes, own flag lines) ----------
+    const MODELS = [
+      { sk: 'score_log10odds', fk: 'flagged', flag: FLAG, c: '#3ee6c8', lab: 'transformer', num: '#scNum', vd: '#scVerdict' },
+      { sk: 'base_log10odds', fk: 'base_flagged', flag: BFLAG, c: '#d98a76', lab: 'baseline · ConvLSTM+LSTM', num: '#scNumB', vd: '#scVerdictB' }];
+    const onLineM = (s, m, k) => !s[m.fk][k] && Math.abs(s[m.sk][k] - m.flag[k]) < 0.005;
+    const firstFlagM = (s, m) => s[m.fk].indexOf(true) + 1;
+    function runsM(s, m, n) {                          // flagged stretches within the first n images, e.g. [[6,8]]
+      const out = [];
+      for (let i = 0; i < n; i++) if (s[m.fk][i]) { if (out.length && out[out.length - 1][1] === i) out[out.length - 1][1] = i + 1; else out.push([i + 1, i + 1]); }
+      return out;
+    }
+    const runTxt = (rs) => rs.map((r) => (r[0] === r[1] ? String(r[0]) : r[0] + '–' + r[1])).join(', ');
+    const imgs = (rs) => (rs.length === 1 && rs[0][0] === rs[0][1] ? 'image ' : 'images ') + runTxt(rs);
+    const sc = (() => {
+      const LT = 18, GAP = 10, L = 66, R = 12, T = 2, B = 38, YMIN = -7.5, YMAX = 7.5, PX = 14, PY = 11;
+      const laneH = (W) => (W >= 700 ? 132 : 108);
+      const box = $('#scChart');
+      const c = chart(box, (W) => T + 2 * (LT + laneH(W)) + GAP + B, (svg, W, tip) => {
+        svg.setAttribute('role', 'img');
+        const LANE = laneH(W), top = (j) => T + j * (LT + LANE + GAP) + LT, H = top(1) + LANE + B;
+        const x = (n) => L + PX + (n - 1) / (NT - 1) * (W - L - R - PX);
+        const yy = (j, v) => top(j) + PY + (YMAX - clamp(v, YMIN, YMAX)) / (YMAX - YMIN) * (LANE - 2 * PY);
+        const half = (W - L - R - PX) / (NT - 1) / 2;
+        box.style.setProperty('--lane-mid', (top(0) + LANE / 2) + 'px');
+        MODELS.forEach((m, j) => {
+          svgEl('text', { x: L, y: top(j) - 5, class: 'lane', fill: m.c }, svg).textContent = m.lab;
+          [-6, -4, -2, 0, 2, 4, 6].forEach((v) => svgEl('line', { class: 'gridl', x1: L, x2: W - R, y1: yy(j, v), y2: yy(j, v), 'stroke-opacity': v % 4 === 0 ? 1 : 0.45 }, svg));
+          [-4, 0, 4].forEach((v) => { svgEl('text', { x: L - 6, y: yy(j, v) + 3.5, 'text-anchor': 'end' }, svg).textContent = TICK_LAB[v]; });
+          const st = [];
+          m.flag.forEach((f, i) => { const n = i + 1; st.push([n === 1 ? L : x(n) - half, yy(j, f)], [n === NT ? W - R : x(n) + half, yy(j, f)]); });
+          svgEl('path', { d: 'M' + L + ',' + top(j) + pathD(st).replace(/^M/, 'L') + 'L' + (W - R) + ',' + top(j) + 'Z', fill: m.c, 'fill-opacity': 0.07 }, svg);
+          svgEl('path', { d: pathD(st), fill: 'none', stroke: '#ffb547', 'stroke-width': 1.5, 'stroke-dasharray': '5 3' }, svg);
+        });
+        const thin = 2 * half < 24;                                  // narrow phones: label 1 and the even steps only
+        for (let n = 1; n <= NT; n++) if (!thin || n === 1 || n % 2 === 0) svgEl('text', { x: x(n), y: H - B + 15, 'text-anchor': 'middle' }, svg).textContent = String(n);
+        svgEl('text', { x: W - R, y: H - 3, 'text-anchor': 'end' }, svg).textContent = 'images seen →';
+        const g = svgEl('g', {}, svg);
+        const hov = svgEl('line', { y1: top(0), y2: top(1) + LANE, stroke: '#eef1f8', 'stroke-opacity': 0.5, opacity: 0 }, svg);
+        const hit = svgEl('rect', { x: L - 12, y: 0, width: W - L - R + 24, height: H - B + 6, fill: 'transparent', style: 'cursor:pointer' }, svg);
+        const nAt = (e) => { const r = svg.getBoundingClientRect(); return clamp(Math.round((e.clientX - r.left - L) / (W - L - R) * (NT - 1)) + 1, 1, NT); };
+        hit.addEventListener('pointermove', (e) => {
+          const n = nAt(e);
+          hov.setAttribute('x1', x(n)); hov.setAttribute('x2', x(n)); hov.setAttribute('opacity', 1);
+          head(n, true);
+        });
+        hit.addEventListener('pointerleave', () => { hov.setAttribute('opacity', 0); head(S.n, false); });
+        hit.addEventListener('click', (e) => { pause(); setN(nAt(e)); });
+        function place(n) {
+          const s = SYS[S.i];
+          g.innerHTML = '';
+          svgEl('line', { x1: x(n), x2: x(n), y1: top(0), y2: top(1) + LANE, stroke: 'rgba(62,230,200,.35)', 'stroke-dasharray': '3 3' }, g);
+          if (scoreHidden()) { svg.setAttribute('aria-label', 'Score chart, hidden until you make your call.'); return; }
+          const al = [];
+          MODELS.forEach((m, j) => {
+            const pts = s[m.sk].slice(0, n).map((v, i) => [x(i + 1), yy(j, v)]);
+            svgEl('path', { d: pathD(pts), fill: 'none', stroke: m.c, 'stroke-opacity': 0.5, 'stroke-width': 1.6, 'stroke-linejoin': 'round' }, g);
+            pts.forEach((p, i) => {
+              const cur = i === n - 1, fl = s[m.fk][i], on = onLineM(s, m, i);
+              if (cur) svgEl('circle', { cx: p[0], cy: p[1], r: 10, fill: fl ? m.c : on ? '#ffb547' : '#eef1f8', 'fill-opacity': 0.16 }, g);
+              svgEl('circle', { cx: p[0], cy: p[1], r: cur ? 5 : 3,
+                fill: fl ? m.c : on ? '#05070f' : '#eef1f8', 'fill-opacity': fl || on ? 1 : 0.6,
+                stroke: on ? '#ffb547' : cur ? '#05070f' : 'none', 'stroke-width': on || cur ? 2 : 0 }, g);
+            });
+            const ff = firstFlagM(s, m);
+            al.push('the ' + m.lab.split(' ·')[0] + (ff && ff <= n ? ' crosses its flag line at image ' + ff : ' stays below its flag line so far'));
+          });
+          svg.setAttribute('aria-label', 'Scores of this stream after each of the first ' + n + ' images, transformer above, baseline below, each against its own flag line: ' + al.join('; ') + '.');
+        }
+        return { place, redraw: () => place(S.n) };
+      });
+      // header rows: values after image n (the current image, or the one under the pointer)
+      function head(n, hovering) {
+        const s = SYS[S.i], k = n - 1;
+        $('#scTitle').textContent = hovering ? 'Score after image ' + n : 'Score after each image';
+        MODELS.forEach((m) => {
+          const num = $(m.num), vd = $(m.vd);
+          if (scoreHidden()) { num.textContent = '?'; vd.className = 'sc-v'; vd.textContent = 'hidden'; return; }
+          if (n > S.n) { num.textContent = '–'; vd.className = 'sc-v'; vd.textContent = 'not seen yet'; return; }
+          num.textContent = fmtScore(s[m.sk][k]);
+          const rs = runsM(s, m, n), cur = s[m.fk][k] ? rs[rs.length - 1][0] : 0, la = !isRare(s);
+          if (cur) { vd.className = 'sc-v ' + (la ? 'fa' : 'on'); vd.textContent = (la ? '✕ false alarm' : 'flagged') + (cur < n ? ' since image ' + cur : ''); }
+          else if (onLineM(s, m, k)) { vd.className = 'sc-v edge'; vd.textContent = 'on its flag line · not flagged'; }
+          else if (rs.length) { vd.className = 'sc-v'; vd.textContent = (la ? 'false alarm at ' : 'flagged at ') + imgs(rs) + ', now below'; }
+          else { vd.className = 'sc-v'; vd.textContent = 'below its flag line'; }
+        });
+      }
+      return {
+        update(n) { c.get().place(n); head(n, false); }
+      };
+    })();
+    scReady = true;
 
     // ---------- false alarms at 80% detection ----------
     const faBox = $('#fa');
@@ -536,7 +656,7 @@
         '<tr>' + ks.filter((k) => k !== 'baseline').map((k) => '<th>' + SHORT[k] + '</th>').join('') + '</tr>';
       for (let n = 1; n <= NT; n++) html += '<tr><td>' + n + '</td>' + ks.map((k) => '<td>' + aucAt(k, n).toFixed(4) + '</td>').join('') + '</tr>';
       html += '</table>';
-      $('#tables').innerHTML = html;
+      $('#tables').innerHTML = html.replace(/<table>/g, '<div class="tw"><table>').replace(/<\/table>/g, '</table></div>');
     })();
 
     // ---------- playback ----------
@@ -653,7 +773,13 @@
         const f = (x) => (x > 0 ? fmtPct(x) : 'none');
         p += 'At that point, the transformer, tuned to catch 80% of lensed SNe, wrongly flags ' + (lo === hi ? '<b>' + f(lo) + '</b>' : 'between <b>' + f(lo) + '</b> and <b>' + f(hi) + '</b>') + ' of look-alikes, depending on the population';
       }
-      p += ' (test-set statistics; no per-stream score is shown here).';
+      p += ' (test-set statistics). ';
+      if (MODELS.every((m) => !firstFlagM(s, m))) p += 'This stream: neither model flagged it.';
+      else p += 'This stream: ' + MODELS.map((m) => {
+        const ff = firstFlagM(s, m), who = 'the ' + m.lab.split(' ·')[0];
+        if (!ff) return who + ' never flagged it';
+        return who + (truth ? ' flagged it from image <b>' + ff + '</b>' : ' wrongly flagged it at <b>' + imgs(runsM(s, m, NT)) + '</b>');
+      }).join('; ') + '.';
       $('#rvP').innerHTML = p;
       $('#score2').textContent = scoreText();
       $('#guessAsk').hidden = true;

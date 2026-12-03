@@ -1,0 +1,36 @@
+{
+ "what": "each model's flag line: the score exceeded by only 1 in 10,000 test-set look-alikes after k images; log10 odds, k = 1..14. transformer = the run shown on this page; baseline = ConvLSTM+LSTM",
+ "fpr": 0.0001,
+ "log10odds": [
+  0.929,
+  1.647,
+  2.446,
+  2.507,
+  3.992,
+  4.131,
+  4.326,
+  4.568,
+  4.435,
+  4.478,
+  4.562,
+  4.536,
+  4.475,
+  4.478
+ ],
+ "base_log10odds": [
+  0.748,
+  1.269,
+  1.753,
+  1.885,
+  2.332,
+  2.365,
+  2.583,
+  2.674,
+  2.305,
+  2.255,
+  2.037,
+  2.103,
+  2.008,
+  2.206
+ ]
+}
