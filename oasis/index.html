@@ -15,7 +15,7 @@
 <meta property="og:image" content="https://deltasata.github.io/oasis/oasis-og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="The OASIS explorer: a simulated lensed-supernova image stream arriving one single-band image at a time, with the transformer and baseline scores after each image and a live early-warning curve.">
+<meta property="og:image:alt" content="The OASIS explorer: a simulated lensed-supernova image stream arriving one single-band image at a time, with the probability of a lensed SN that the transformer and the ConvLSTM+LSTM baseline give after each image, and the overall test-set performance.">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:image" content="https://deltasata.github.io/oasis/oasis-og.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -45,9 +45,10 @@
       <section class="card a-player" aria-labelledby="h-stream">
         <div class="head">
           <h2 id="h-stream"><span class="step">01</span>Play a stream</h2>
-          <button id="guessBtn" class="guess-toggle" aria-pressed="false" title="Hide the stream's identity and its scores, then guess: lensed SN or look-alike?"><svg viewBox="0 0 16 16" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/></svg>Try guess mode</button>
+          <button id="guessBtn" class="guess-toggle" aria-pressed="false" title="Hide the stream's identity and both probabilities, then guess: lensed SN or look-alike?"><svg viewBox="0 0 16 16" aria-hidden="true" style="width:14px;height:14px;vertical-align:-2px;margin-right:6px;fill:none;stroke:currentColor;stroke-width:1.6;stroke-linecap:round"><circle cx="8" cy="8" r="6.5"/><path d="M6.2 6.2a1.9 1.9 0 1 1 2.6 1.8c-.5.2-.8.6-.8 1.1v.4"/><circle cx="8" cy="11.6" r=".4" fill="currentColor"/></svg>Try guess mode</button>
         </div>
-        <div id="chips" class="chips" role="radiogroup" aria-label="Choose a stream" style="margin-bottom:16px"></div>
+        <div id="chips" class="chips" role="radiogroup" aria-label="Choose a type of stream"></div>
+        <div id="exs" class="exs" role="radiogroup" aria-label="Choose an example of this type"><span class="exl">Example</span></div>
         <div class="stitle" aria-live="polite"><span id="sName" class="nm"></span><span id="sKind" class="kd"></span></div>
 
         <div class="player">
@@ -74,9 +75,10 @@
             <div class="axis-lab">days since first detection</div>
           </div>
           <div class="board" id="board" aria-hidden="true">
-            <div class="bd t"><span class="who"><i></i>Transformer</span><b id="bdT">–</b><span class="st" id="bdTs"></span></div>
+            <div class="bd-cap">Probability that this stream is a lensed SN (the rare event), <span class="nw2">after image <b id="bdN">1</b></span></div>
+            <div class="bd t"><span class="who"><i></i>Transformer<span class="sub">our model</span></span><b id="bdT">–</b><span class="st" id="bdTs"></span></div>
             <span class="vs">vs</span>
-            <div class="bd b"><span class="who"><i></i>Baseline</span><b id="bdB">–</b><span class="st" id="bdBs"></span></div>
+            <div class="bd b"><span class="who"><i></i>Baseline<span class="sub">ConvLSTM+LSTM</span></span><b id="bdB">–</b><span class="st" id="bdBs"></span></div>
           </div>
         </div>
 
@@ -107,16 +109,15 @@
           </div>
         </div>
         <div class="scorebox" id="scoreBox">
-          <div class="sc-head"><span class="sc-title" id="scTitle" aria-live="off">Score after each image</span></div>
+          <div class="sc-head"><span class="sc-title" id="scTitle" aria-live="off">Probability of a lensed SN after each image</span></div>
           <div class="sc-rows">
             <div class="sc-row t"><span class="sc-name"><i></i>Transformer</span><b id="scNum">–</b><span id="scVerdict" class="sc-v"></span></div>
             <div class="sc-row b"><span class="sc-name"><i></i>Baseline <span class="sub">ConvLSTM+LSTM</span></span><b id="scNumB">–</b><span id="scVerdictB" class="sc-v"></span></div>
           </div>
           <div class="chart sc-chart" id="scChart"><div class="sc-hide" id="scHide" hidden><span>Hidden until you decide</span></div></div>
           <div class="sc-key"><span><i class="ln"></i>flag line: 1 in 10,000 look-alikes score higher</span><span><i class="dt on"></i><i class="dt onb"></i>flagged</span><span><i class="dt"></i>not flagged</span><span class="hint">point at the chart to read any image</span></div>
-          <p class="sc-note">One trained run of each model, the runs behind this page’s test-set numbers. Both flag lines let through the same share of look-alikes, so the flags compare fairly; the raw scores do not. Example streams. Over all lensed SNe in the test set, the transformer flags earlier in 55% of cases, at the same image in 34%, later in 11%.</p>
+          <p class="sc-note">One trained run of each model, the runs behind this page’s test-set numbers. Both flag lines let through the same share of look-alikes, so the flags compare fairly; the raw probabilities do not. Example streams. Over all lensed SNe in the test set, the transformer flags earlier in 55% of cases, at the same image in 34%, later in 11%.</p>
         </div>
-        <div class="live" id="live"></div>
         <div class="kbd"><kbd>space</kbd> play / pause · <kbd>←</kbd> <kbd>→</kbd> step · <kbd>Home</kbd> <kbd>End</kbd> first / last</div>
 
         <p class="sr" id="status" aria-live="polite"></p>
@@ -163,8 +164,8 @@
 
       <!-- 3. results -->
       <section class="card a-res" aria-labelledby="h-res">
-        <h2 id="h-res"><span class="step">03</span>Live results · after <span id="resN">1</span> image<span id="resS"></span></h2>
-        <p class="sub">Test-set statistics over ~88,000 simulated streams, synced to the player. The score of the stream being played is under the player.</p>
+        <h2 id="h-res"><span class="step">03</span>Overall performance on the test set</h2>
+        <p class="sub">Not the stream being played: a summary over all ~88,000 simulated test streams. Only the number of images follows the player <span class="nw2 rs">(now <b id="resN">1</b> image<span id="resS"></span>).</span></p>
         <div class="res-inner"><div>
         <div class="big"><b id="bigNum">0.4%</b><span>of lensed SNe flagged by the transformer, with only <strong>1 false alarm per 10,000</strong> look-alikes</span></div>
         <div class="chart" id="ewChart"></div>
@@ -174,7 +175,7 @@
         <div class="divider"></div>
         <div>
         <h2>False alarms when tuned to catch 80% of lensed SNe</h2>
-        <p class="sub">Share of each look-alike population wrongly flagged after <b id="faN">1</b> image(s). Log scale; lower is better.</p>
+        <p class="sub">Share of each look-alike population wrongly flagged (log scale; lower is better), <span class="nw2 fs">after <b id="faN">1</b> image(s).</span></p>
         <div class="fa" id="fa"></div>
         <div class="fa-scale" aria-hidden="true"><span></span><div class="s"><span style="left:0"></span><span style="left:20%">0.01%</span><span style="left:40%">0.1%</span><span style="left:60%">1%</span><span style="left:80%">10%</span><span style="left:100%">100%</span></div></div>
         <div class="legend"><span><i class="sq" style="background:var(--teal)"></i>transformer</span><span><i class="sq" style="background:var(--base)"></i>ConvLSTM+LSTM baseline</span><span><i class="sq" style="background:none;border:1.5px solid var(--muted);border-radius:50%"></i>none in test set</span></div>
@@ -208,7 +209,7 @@
       <p><b>Space, then time.</b> Attention first mixes the 81 patches within an image, then lets each patch position look at the same position in earlier images. A causal mask forbids looking ahead.</p>
       <p><b>Readout.</b> In the design shown on this page, one learned query per time step reads the tokens visible so far and outputs the probability of a lensed SN.</p>
       <p><b>Training.</b> The loss is applied after every image, so every partial stream is a valid prediction point. All seven designs share one recipe; only the architecture changes.</p>
-      <p><b>Evaluation.</b> The rates and curves on this page are held-out test-set statistics from the paper. The streams are real simulated test examples, shown with the scores that the same transformer and baseline runs gave each of them after every image. The false-alarm numbers are computed directly from those runs' test-set scores.</p>
+      <p><b>Evaluation.</b> The rates and curves on this page are held-out test-set statistics from the paper. The streams are real simulated test examples, shown with the probability of a lensed SN that the same transformer and baseline runs gave each of them after every image; each type has four examples. The false-alarm numbers are computed directly from those runs' test-set scores.</p>
       <div class="tbl" id="tables"></div>
     </div>
   </details>

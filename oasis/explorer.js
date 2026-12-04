@@ -1,6 +1,6 @@
 /* OASIS explorer. Vanilla JS, no dependencies.
    All numbers come from data/*.json (test-set statistics from arXiv:2610.17168).
-   Per-stream scores (data/systems.json): score_log10odds = the transformer run whose curves this page shows,
+   Per-stream scores (data/systems.json, four examples per type; s.type = quad|double|lookalike_a..c): score_log10odds = the transformer run whose curves this page shows,
    base_log10odds = the ConvLSTM+LSTM baseline run shown; saved test-set outputs. data/flag_line.json = each
    model's score at 1 false alarm per 10,000. data/fpr_at_tpr80.json is computed exactly from the same runs. */
 (() => {
@@ -155,17 +155,44 @@
 
     let scReady = false;
     const S = { i: 0, n: 1, playing: false, view: 'grid', guess: false, deck: [], guessed: false, right: 0, total: 0, mystery: 0 };
+    // types (chips) and their examples (numbered buttons); S.ex remembers the example last shown per type
+    const TYPES = [...new Set(SYS.map((s) => s.type))];
+    const BYT = {}; SYS.forEach((s, j) => { (BYT[s.type] = BYT[s.type] || []).push(j); });
+    S.ex = {};
     const startName = qs.get('s');
-    if (startName) { const j = SYS.findIndex((s) => s.name === startName); if (j >= 0) S.i = j; }
+    if (startName) {
+      let j = SYS.findIndex((s) => s.name === startName);
+      if (j < 0 && BYT[startName]) j = BYT[startName][clamp((parseInt(qs.get('e'), 10) || 1) - 1, 0, BYT[startName].length - 1)];
+      if (j >= 0) S.i = j;
+    }
 
     // ---------- chips ----------
-    const chips = $('#chips');
-    SYS.forEach((s, j) => {
-      const b = h('button', 'chip', chips, '<span class="dot' + (isRare(s) ? ' rare' : '') + '"></span>' + (NAMES[s.name] || s.name));
+    const chips = $('#chips'), exs = $('#exs');
+    const pick = (j) => { S.i = j; buildStream(); setN(1); autoPlay(); };
+    TYPES.forEach((t) => {
+      const s0 = SYS[BYT[t][0]];
+      const b = h('button', 'chip', chips, '<span class="dot' + (isRare(s0) ? ' rare' : '') + '"></span>' + (NAMES[t] || t));
       b.setAttribute('role', 'radio');
       b.setAttribute('aria-checked', 'false');
-      b.addEventListener('click', () => { if (S.guess) return; S.i = j; buildStream(); setN(1); autoPlay(); });
+      b.addEventListener('click', () => { if (S.guess) return; pick(BYT[t][S.ex[t] || 0]); });
     });
+    const exBtns = [];
+    for (let e = 0; e < Math.max(...TYPES.map((t) => BYT[t].length)); e++) {
+      const b = h('button', 'ex', exs, String(e + 1));
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', 'false');
+      b.addEventListener('click', () => { const t = SYS[S.i].type; if (S.guess || !BYT[t][e]) return; pick(BYT[t][e]); });
+      exBtns.push(b);
+    }
+    function markChips() {
+      const s = SYS[S.i], on = !S.guess;
+      [...chips.children].forEach((c, j) => c.setAttribute('aria-checked', String(on && TYPES[j] === s.type)));
+      exBtns.forEach((b, e) => {
+        b.hidden = e >= BYT[s.type].length;
+        b.setAttribute('aria-checked', String(on && BYT[s.type][e] === S.i));
+        b.setAttribute('aria-label', 'Example ' + (e + 1) + ' of ' + BYT[s.type].length + (on ? ': ' + (NAMES[s.type] || s.type) : ''));
+      });
+    }
 
     // ---------- static scaffolding ----------
     const ticks14 = $('#ticks14');
@@ -177,8 +204,10 @@
     function buildStream() {
       const s = SYS[S.i];
       preload(s);
-      SYS.forEach(preload);
-      [...chips.children].forEach((c, j) => c.setAttribute('aria-checked', String(j === S.i && !S.guess)));
+      if (!S.guess) S.ex[s.type] = BYT[s.type].indexOf(S.i);
+      BYT[s.type].forEach((j) => preload(SYS[j]));                 // the other examples of this type
+      TYPES.forEach((t) => preload(SYS[BYT[t][S.ex[t] || 0]]));    // and the example each chip opens
+      markChips();
       updateTitle();
 
       // band lanes on a true time axis
@@ -241,7 +270,7 @@
         nm.className = 'nm mystery';
         kd.textContent = 'identity hidden';
       } else {
-        nm.textContent = NAMES[s.name] || s.name;
+        nm.textContent = NAMES[s.type] || s.type;
         nm.className = 'nm' + (isRare(s) ? ' rare' : '');
         kd.textContent = isRare(s) ? 'the rare event: a ' + s.kind.replace(/^lensed SN, /, 'supernova lensed into ') :
           'not a lensed SN: ' + (KIND_LA[s.population] || 'a negative');
@@ -279,9 +308,6 @@
       [...ticks14.children].forEach((e, j) => e.classList.toggle('on', j < n));
       $('#rN').textContent = String(n);
       $('#play').disabled = false;
-
-      $('#live').innerHTML = '<span>After <b>' + n + '</b> image' + plural(n) + ', the transformer flags</span><b>' + fmtTPR(TPR4[k]) +
-        '</b><span>of lensed SNe at 1-in-10,000 false alarms</span><span class="src">test-set average</span>';
 
       // grid view
       cells.forEach((row, bi) => row.forEach((c, j) => {
@@ -492,7 +518,7 @@
           const s = SYS[S.i];
           g.innerHTML = '';
           svgEl('line', { x1: x(n), x2: x(n), y1: top(0), y2: top(1) + LANE, stroke: 'rgba(62,230,200,.35)', 'stroke-dasharray': '3 3' }, g);
-          if (scoreHidden()) { svg.setAttribute('aria-label', 'Score chart, hidden until you make your call.'); return; }
+          if (scoreHidden()) { svg.setAttribute('aria-label', 'Probability chart, hidden until you make your call.'); return; }
           const al = [];
           MODELS.forEach((m, j) => {
             const pts = s[m.sk].slice(0, n).map((v, i) => [x(i + 1), yy(j, v)]);
@@ -507,14 +533,14 @@
             const ff = firstFlagM(s, m);
             al.push('the ' + m.lab.split(' ·')[0] + (ff && ff <= n ? ' crosses its flag line at image ' + ff : ' stays below its flag line so far'));
           });
-          svg.setAttribute('aria-label', 'Scores of this stream after each of the first ' + n + ' images, transformer above, baseline below, each against its own flag line: ' + al.join('; ') + '.');
+          svg.setAttribute('aria-label', 'Probability of a lensed SN for this stream after each of the first ' + n + ' images, transformer above, baseline below, each against its own flag line: ' + al.join('; ') + '.');
         }
         return { place, redraw: () => place(S.n) };
       });
       // header rows: values after image n (the current image, or the one under the pointer)
       function head(n, hovering) {
         const s = SYS[S.i], k = n - 1;
-        $('#scTitle').textContent = hovering ? 'Score after image ' + n : 'Score after each image';
+        $('#scTitle').textContent = hovering ? 'Probability of a lensed SN after image ' + n : 'Probability of a lensed SN after each image';
         MODELS.forEach((m) => {
           const num = $(m.num), vd = $(m.vd);
           if (scoreHidden()) { num.textContent = '?'; vd.className = 'sc-v'; vd.textContent = 'hidden'; return; }
@@ -538,6 +564,7 @@
     function updBoard() {
       const s = SYS[S.i], k = S.n - 1, hid = scoreHidden(), key = S.i + ':' + S.n + ':' + hid, fresh = key !== boardKey;
       boardKey = key;
+      $('#bdN').textContent = String(S.n);
       $('#board').classList.toggle('hid', hid);
       MODELS.forEach((m, j) => {
         const num = $(j ? '#bdB' : '#bdT'), st = $(j ? '#bdBs' : '#bdTs');
@@ -753,6 +780,8 @@
       $('#guessAsk').hidden = false;
       $('#guessReveal').hidden = true;
       $('#score1').textContent = scoreText();
+      $('#score2').textContent = scoreText() || 'score 0 / 0';
+      reserveGuess(false);
       buildStream();
       setN(1);
       autoPlay();
@@ -762,7 +791,8 @@
       S.guess = true; S.deck = shuffle(SYS.map((_, j) => j)); S.mystery = 0;
       guessBtn.setAttribute('aria-pressed', 'true');
       guessBtn.textContent = '✕ Exit guess mode';
-      chips.classList.add('locked');
+      chips.classList.add('locked'); exs.classList.add('locked');
+      [...chips.children, ...exBtns].forEach((b) => { b.disabled = true; });
       $('#guessBox').hidden = false;
       nextMystery();
     }
@@ -770,9 +800,11 @@
       S.guess = false; S.guessed = false;
       guessBtn.setAttribute('aria-pressed', 'false');
       guessBtn.innerHTML = GUESS_LABEL;
-      chips.classList.remove('locked');
-      $('#guessBox').hidden = true;
-      [...chips.children].forEach((c, j) => c.setAttribute('aria-checked', String(j === S.i)));
+      chips.classList.remove('locked'); exs.classList.remove('locked');
+      [...chips.children, ...exBtns].forEach((b) => { b.disabled = false; });
+      $('#guessBox').hidden = true; $('#guessBox').style.minHeight = '';
+      S.ex[SYS[S.i].type] = BYT[SYS[S.i].type].indexOf(S.i);
+      markChips();
       updateTitle();
     }
     guessBtn.addEventListener('click', () => (S.guess ? exitGuess() : enterGuess()));
@@ -781,6 +813,36 @@
       pause();
       const s = SYS[S.i], truth = isRare(s), ok = saysRare === truth, n = S.n;
       S.guessed = true; S.total += 1; if (ok) S.right += 1;
+      S.rv = [n, ok];
+      fillReveal(n, ok);
+      $('#score2').textContent = scoreText();
+      $('#guessAsk').hidden = true;
+      $('#guessReveal').hidden = false;
+      updateTitle();
+      $('#gNext').focus({ preventScroll: true });
+    }
+    // the reveal shares the question's grid cell. reserveGuess() fills it (hidden) for every image count and both
+    // outcomes and keeps the tallest box as min-height, never lowered during guess mode, so neither a reveal nor the
+    // next mystery moves the chart below
+    function reserveGuess(reset) {
+      const gb = $('#guessBox');
+      if (gb.hidden) return;
+      if (reset) gb.style.minHeight = '';
+      let mx = parseFloat(gb.style.minHeight) || 0;
+      if (reset || !mx) {                                          // tallest reveal over all streams, image counts, outcomes
+        const keep = S.i;
+        SYS.forEach((_, j) => { S.i = j; for (let n = 1; n <= NT; n++) [true, false].forEach((ok) => { fillReveal(n, ok); mx = Math.max(mx, gb.offsetHeight); }); });
+        S.i = keep;
+      }
+      mx = Math.max(mx, gb.offsetHeight);
+      if (S.guessed) fillReveal(S.rv[0], S.rv[1]); else fillReveal(NT, false);   // put back what is shown
+      gb.style.minHeight = Math.ceil(mx) + 'px';
+    }
+    let rsT = null;
+    if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (S.guess) reserveGuess(true); });   // web fonts change line breaks
+    window.addEventListener('resize', () => { clearTimeout(rsT); rsT = setTimeout(() => { if (S.guess) reserveGuess(true); }, 150); });
+    function fillReveal(n, ok) {
+      const s = SYS[S.i], truth = isRare(s);
       const what = truth ? 'a lensed supernova (' + s.kind.replace(/^lensed SN, /, '') + ').' : 'a look-alike, not a lensed SN.';
       const v = $('#rvV');
       v.className = 'v ' + (ok ? 'ok' : 'no');
@@ -801,11 +863,6 @@
         return who + (truth ? ' flagged it from image <b>' + ff + '</b>' : ' wrongly flagged it at <b>' + imgs(runsM(s, m, NT)) + '</b>');
       }).join('; ') + '.';
       $('#rvP').innerHTML = p;
-      $('#score2').textContent = scoreText();
-      $('#guessAsk').hidden = true;
-      $('#guessReveal').hidden = false;
-      updateTitle();
-      $('#gNext').focus({ preventScroll: true });
     }
     $('#gRare').addEventListener('click', () => makeGuess(true));
     $('#gLook').addEventListener('click', () => makeGuess(false));
