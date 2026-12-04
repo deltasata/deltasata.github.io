@@ -462,7 +462,7 @@
         svg.setAttribute('role', 'img');
         const LANE = laneH(W), top = (j) => T + j * (LT + LANE + GAP) + LT, H = top(1) + LANE + B;
         const x = (n) => L + PX + (n - 1) / (NT - 1) * (W - L - R - PX);
-        const yy = (j, v) => top(j) + PY + (YMAX - clamp(v, YMIN, YMAX)) / (YMAX - YMIN) * (LANE - 2 * PY);
+        const yy = (j, v) => top(j) + PY + 1 / (1 + Math.pow(10, clamp(v, YMIN, YMAX))) * (LANE - 2 * PY);   // linear in probability: 0% bottom, 100% top
         const half = (W - L - R - PX) / (NT - 1) / 2;
         box.style.setProperty('--lane-mid', (top(0) + LANE / 2) + 'px');
         MODELS.forEach((m, j) => {
