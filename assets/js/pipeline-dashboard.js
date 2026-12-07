@@ -3,8 +3,8 @@
  *
  * Data: the numbers file written by the pipeline's dashboard job and published to a
  * data-only GitHub repo (format: dashboard/README.md in the CV project).
- * Visitor runs: a POST to an ntfy.sh topic; replies on a second topic are hints only, the numbers
- * always come from the numbers file.
+ * Visitor runs: a message on the Ably channel pipe-live-req (REST, public page key); replies on
+ * pipe-live-status are hints only, the numbers always come from the numbers file.
  * Fallback: if the numbers file cannot be read, nightly alert counts straight from Fink's public
  * statistics, plus a link to Rubin's public board.
  *
@@ -88,9 +88,9 @@
       ${chart(d.daily_alerts)}
       <div class="pd-foot">
         ${pub ? `<a class="pd-rubin" href="${esc(pub.url)}" target="_blank" rel="noopener"><i class="${pub.alert_servers_up === pub.alert_servers ? 'ok' : 'warn'}"></i>Rubin alert servers ${num(pub.alert_servers_up)}/${num(pub.alert_servers)} up <span aria-hidden="true">↗</span></a>` : '<span></span>'}
-        <span class="pd-run">${cfg.request ? '<button type="button" class="pd-btn" disabled>Run the pipeline now</button>' : ''}<span class="pd-run__msg" aria-live="polite"></span></span>
+        <span class="pd-run">${cfg.request && cfg.key ? '<button type="button" class="pd-btn" disabled>Run the pipeline now</button>' : ''}<span class="pd-run__msg" aria-live="polite"></span></span>
       </div>`;
-    if (cfg.request) runButton(body, d, cfg);
+    if (cfg.request && cfg.key) runButton(body, d, cfg);
   }
 
   /* Fallback: no numbers file. Nightly counts from Fink (public, browser-readable). */
@@ -109,45 +109,54 @@
     body.insertAdjacentHTML('beforeend', `<div class="pd-foot"><a class="pd-rubin" href="${esc(cfg.rubin)}" target="_blank" rel="noopener">Rubin's public alert board <span aria-hidden="true">↗</span></a><span></span></div>`);
   }
 
-  /* Visitor runs through ntfy.sh (no account). Replies are hints; numbers come from the file. */
+  /* Visitor runs through Ably (REST calls with the public page key; no open connection).
+   * Up = the worker is in the presence list of the status channel. Replies are hints; numbers come from the file. */
   function runButton(body, d, cfg) {
     const btn = body.querySelector('.pd-btn'), msg = body.querySelector('.pd-run__msg');
     const say = (t) => { msg.textContent = t; };
+    const A = 'https://main.realtime.ably.net/channels/';
+    const AH = { Authorization: 'Basic ' + btoa(cfg.key), 'X-Ably-ClientId': btoa('visitor') };
+    const get = (path) => fetch(A + path, { headers: AH, cache: 'no-store' }).then((r) => { if (!r.ok) throw new Error(r.status); return r.json(); });
+    const obj = (x) => { try { return typeof x === 'string' ? JSON.parse(x) : x; } catch { return null; } };
     let next = new Date(d.next_visitor_run_possible_utc || 0);
-    const parse = (line) => { try { const m = JSON.parse(line); return { t: m.time * 1000, e: JSON.parse(m.message) }; } catch { return null; } };
     const refresh = () => {
       if (Date.now() < next) { btn.disabled = true; say(`next run possible at ${hm(next)} UTC`); return false; }
       return true;
     };
-    fetch(`https://ntfy.sh/${cfg.status}/json?poll=1&since=2h`).then((r) => r.text()).then((txt) => {
-      const msgs = txt.split('\n').filter(Boolean).map(parse).filter(Boolean);
-      const alive = msgs.some((m) => Date.now() - m.t < 70 * 60 * 1000);
-      msgs.forEach((m) => { if (m.e.next_visitor_run_possible_utc) next = new Date(Math.max(next, new Date(m.e.next_visitor_run_possible_utc))); });
-      if (!alive) { btn.disabled = true; say('the pipeline is offline right now; automatic runs resume when it is back'); return; }
+    get(`${cfg.status}/presence`).then((list) => {
+      const w = Array.isArray(list) ? list.find((p) => p && p.clientId === 'pipe-worker') : null;
+      if (!w) { btn.disabled = true; say('the pipeline is offline right now; automatic runs resume when it is back'); return; }
+      const wd = obj(w.data) || {};
+      if (wd.next_visitor_run_possible_utc) next = new Date(Math.max(next, new Date(wd.next_visitor_run_possible_utc)));
       if (refresh()) { btn.disabled = false; say(''); }
     }).catch(() => { btn.disabled = true; say(''); });
 
-    btn.addEventListener('click', () => {
+    btn.addEventListener('click', async () => {
       btn.disabled = true; say('request sent…');
-      let es;
-      try {
-        es = new EventSource(`https://ntfy.sh/${cfg.status}/sse`);
-        es.onmessage = (ev) => {
-          let e; try { e = JSON.parse(JSON.parse(ev.data).message); } catch { return; }
-          if (e.event === 'accepted') say('accepted, starting…');
-          else if (e.event === 'started') say('running now…');
-          else if (e.event === 'refused') { say(e.reason === 'too soon' && e.next_visitor_run_possible_utc ? `too soon: next run at ${hm(new Date(e.next_visitor_run_possible_utc))} UTC` : 'a run is already in progress'); es.close(); }
-          else if (e.event === 'finished' || e.event === 'failed') {
-            es.close(); say(e.event === 'finished' ? 'done, loading the new numbers…' : 'the run failed; the last complete numbers stay');
-            // the commit-pinned address cannot be stale (main/latest.json is cached up to 5 min by GitHub)
-            const src = e.commit && cfg.src.includes('/main/') ? cfg.src.replace('/main/', `/${e.commit}/`) : null;
-            setTimeout(() => load(body.closest('.dash'), src ? { ...cfg, src } : cfg, !src), src ? 0 : 20000);
-          }
-        };
-      } catch { /* no EventSource: the reload below still happens */ }
-      fetch(`https://ntfy.sh/${cfg.request}`, { method: 'POST', body: '{"action":"run"}' })
-        .catch(() => { say('could not reach the request service'); if (es) es.close(); });
-      setTimeout(() => { if (es && es.readyState !== 2) { es.close(); load(body.closest('.dash'), cfg, true); } }, 180000);
+      // replies already on the channel are not ours: note them first
+      const seen = new Set();
+      try { (await get(`${cfg.status}/messages?limit=25`)).forEach((m) => seen.add(m.id)); } catch { /* none */ }
+      let poll = null, over = false;
+      const stop = () => { over = true; clearInterval(poll); };
+      const handle = (e) => {
+        if (!e || over) return;
+        if (e.event === 'accepted') say('accepted, starting…');
+        else if (e.event === 'started') say('running now…');
+        else if (e.event === 'refused') { say(e.reason === 'too soon' && e.next_visitor_run_possible_utc ? `too soon: next run at ${hm(new Date(e.next_visitor_run_possible_utc))} UTC` : 'a run is already in progress'); stop(); }
+        else if (e.event === 'finished' || e.event === 'failed') {
+          stop(); say(e.event === 'finished' ? 'done, loading the new numbers…' : 'the run failed; the last complete numbers stay');
+          // the commit-pinned address cannot be stale (main/latest.json is cached up to 5 min by GitHub)
+          const src = e.commit && cfg.src.includes('/main/') ? cfg.src.replace('/main/', `/${e.commit}/`) : null;
+          setTimeout(() => load(body.closest('.dash'), src ? { ...cfg, src } : cfg, !src), src ? 0 : 20000);
+        }
+      };
+      const look = () => get(`${cfg.status}/messages?limit=25`).then((list) => {
+        list.reverse().forEach((m) => { if (m && !seen.has(m.id)) { seen.add(m.id); handle(obj(m.data)); } });
+      }).catch(() => { /* next look */ });
+      fetch(`${A}${cfg.request}/messages`, { method: 'POST', headers: { ...AH, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'run', data: { action: 'run' } }) })
+        .then((r) => { if (!r.ok) throw new Error(r.status); poll = setInterval(look, 3000); })
+        .catch(() => { say('could not reach the request service'); stop(); });
+      setTimeout(() => { if (!over) { stop(); load(body.closest('.dash'), cfg, true); } }, 180000);
     });
   }
 
@@ -176,7 +185,7 @@
     el.removeAttribute('aria-hidden');
     const cfg = {
       src: q.get('dashdata') || el.dataset.src,
-      request: el.dataset.request, status: el.dataset.statusTopic,
+      request: el.dataset.request, status: el.dataset.statusTopic, key: el.dataset.ablyKey,
       rubin: el.dataset.rubin,
     };
     if (!cfg.src) return;

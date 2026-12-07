@@ -1,15 +1,18 @@
 /* Pipeline playground page. Source: dashboard/page2/try.js (CV project); copied to website/pipeline/.
  * Data: explore.json, timings.json, latest.json from the pipeline's data repo (made by the last main run).
- * Visitor run: POST {"action":"try", id, start_utc, hours} to the ntfy request topic; replies with the same
- * id arrive on the status topic (try_started / try_refused / try_finished / try_failed). Replies are only shown,
+ * Visitor run: publish {"action":"try", id, start_utc, hours} on the Ably channel pipe-live-req (REST, no open
+ * connection); replies with the same id appear on pipe-live-status (try_started / try_refused / try_finished /
+ * try_failed) and are read from its recent history every 2 s while the run lasts. Replies are only shown,
  * never trusted beyond display; every number is checked before use (finite, whole, >= 0).
  * Last good copies of the files are kept in localStorage and shown with their time if a fetch fails.
  */
 (() => {
   const q = new URLSearchParams(location.search);
   const BASE = q.get('data') || 'https://raw.githubusercontent.com/deltasata/pipeline-dashboard-data/main/';
-  const NTFY = 'https://ntfy.sh/';
-  const REQ = 'lsn-dash-req-7f3k9q2xw8', STATUS = 'lsn-dash-status-7f3k9q2xw8';
+  const ABLY = 'https://main.realtime.ably.net/channels/';
+  const ABLY_KEY = 'xlh-2A.HQyS6Q:X6V86BxhZ61dRuoJ49ALwZruhunMas60rGqzsnkuKtI';   // public page key: may only publish requests and read replies
+  const REQ = 'pipe-live-req', STATUS = 'pipe-live-status';
+  const AH = { Authorization: 'Basic ' + btoa(ABLY_KEY), 'X-Ably-ClientId': btoa('visitor') };
   const $ = (id) => document.getElementById(id);
 
   /* ---------- safe values ---------- */
@@ -181,9 +184,9 @@
     const id = Array.from(crypto.getRandomValues(new Uint8Array(10)), (b) => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
     const body = { action: 'try', id, start_utc: startUTC().toISOString().replace('.000Z', 'Z'), hours: sel.len };
     running = true; $('run').disabled = true; $('run-msg').textContent = 'Request sent…';
-    let done = false, es = null;
+    let done = false, poll = null;
     const t0 = Date.now();
-    const finish = () => { done = true; running = false; if (es) es.close(); clearInterval(tick); runState(); };
+    const finish = () => { done = true; running = false; clearInterval(poll); clearInterval(tick); runState(); };
     const tick = setInterval(() => { if (!done && $('run-msg').dataset.state === 'run') $('run-msg').textContent = `Running… ${Math.round((Date.now() - t0) / 1000)} s`; }, 1000);
     const handle = (m) => {
       if (!m || m.id !== id || done) return;
@@ -195,19 +198,24 @@
       } else if (m.event === 'try_failed') { finish(); $('run-msg').dataset.state = ''; $('run-msg').textContent = `The run did not finish: ${String(m.reason || 'unknown reason')}. Please try again later.`; }
       else if (m.event === 'try_finished') { finish(); $('run-msg').dataset.state = ''; $('run-msg').textContent = `Done in ${Math.round((Date.now() - t0) / 1000)} s.`; renderResult(m); }
     };
-    const parse = (raw) => { try { const o = JSON.parse(raw); return typeof o.message === 'string' ? JSON.parse(o.message) : o; } catch { return null; } };
-    try { es = new EventSource(`${NTFY}${STATUS}/sse`); es.onmessage = (ev) => handle(parse(ev.data)); } catch { es = null; }
-    const send = () => fetch(NTFY + REQ, { method: 'POST', body: JSON.stringify(body) })
+    const parse = (d) => { try { return typeof d === 'string' ? JSON.parse(d) : d; } catch { return null; } };
+    // replies: the newest messages on the status channel, oldest first; only this run's id is used (see handle)
+    const seen = new Set();
+    const look = async () => {
+      try {
+        const r = await fetch(`${ABLY}${STATUS}/messages?limit=25`, { headers: AH, cache: 'no-store' });
+        if (!r.ok) return;
+        const list = await r.json();
+        if (Array.isArray(list)) list.reverse().forEach((m) => { if (m && !seen.has(m.id)) { seen.add(m.id); handle(parse(m.data)); } });
+      } catch { /* try again at the next look */ }
+    };
+    fetch(`${ABLY}${REQ}/messages`, { method: 'POST', headers: { ...AH, 'Content-Type': 'application/json' }, body: JSON.stringify({ name: 'try', data: body }) })
+      .then((r) => { if (!r.ok) throw new Error(r.status); if (!done) poll = setInterval(look, 2000); })
       .catch(() => { finish(); $('run-msg').textContent = 'Could not reach the request service. Please try again later.'; });
-    // give the event stream a moment to connect before asking, so no reply is missed
-    if (es) { let sent = false; es.onopen = () => { if (!sent) { sent = true; send(); } }; setTimeout(() => { if (!sent) { sent = true; send(); } }, 2500); } else send();
-    // fallback: if no reply came by event stream, look up the replies once
+    // give up after 2 minutes without an answer
     setTimeout(async () => {
       if (done) return;
-      try {
-        const txt = await (await fetch(`${NTFY}${STATUS}/json?poll=1&since=5m`)).text();
-        txt.split('\n').filter(Boolean).map(parse).forEach(handle);
-      } catch { /* ignore */ }
+      await look();
       if (!done) { finish(); $('run-msg').textContent = 'No answer within 2 minutes. The pipeline may be offline; the counts above still come from the last main run.'; }
     }, 120000);
   }
